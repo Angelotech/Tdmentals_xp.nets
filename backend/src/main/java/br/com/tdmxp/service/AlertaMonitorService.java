@@ -7,6 +7,7 @@ import br.com.tdmxp.repository.AlertRepository;
 import br.com.tdmxp.repository.EmailNotificationRepository;
 import br.com.tdmxp.repository.SubscriptionRepository;
 import br.com.tdmxp.repository.UserRepository;
+import br.com.tdmxp.service.AlertaEmailFormatter.EmailAlertaConsolidado;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,8 +35,9 @@ import java.util.Set;
 /**
  * Para cada cidade/UF com usuários cadastrados:
  * 1. busca avisos oficiais no Firecrawl;
- * 2. salva os novos na tabela alerts;
- * 3. envia email aos usuários elegíveis e registra em email_notifications.
+ * 2. salva os novos na tabela alerts e inclui pendentes já existentes no banco;
+ * 3. consolida os riscos da região + fontes verificadas e envia email aos usuários elegíveis,
+ *    registrando cada alerta em email_notifications.
  */
 @Service
 public class AlertaMonitorService {
@@ -47,6 +49,7 @@ public class AlertaMonitorService {
 
     private final FirecrawlService firecrawlService;
     private final EmailService emailService;
+    private final AlertaEmailFormatter emailFormatter;
     private final AlertaClassificador classificador;
     private final UserRepository userRepository;
     private final AlertRepository alertRepository;
@@ -56,6 +59,7 @@ public class AlertaMonitorService {
 
     public AlertaMonitorService(FirecrawlService firecrawlService,
                                 EmailService emailService,
+                                AlertaEmailFormatter emailFormatter,
                                 AlertaClassificador classificador,
                                 UserRepository userRepository,
                                 AlertRepository alertRepository,
@@ -64,6 +68,7 @@ public class AlertaMonitorService {
                                 @Value("${alerta.risco-minimo:MEDIO}") RiskLevel riscoMinimo) {
         this.firecrawlService = firecrawlService;
         this.emailService = emailService;
+        this.emailFormatter = emailFormatter;
         this.classificador = classificador;
         this.userRepository = userRepository;
         this.alertRepository = alertRepository;
@@ -73,8 +78,8 @@ public class AlertaMonitorService {
     }
 
     @Scheduled(
-            fixedDelayString = "${alerta.intervalo-ms:1800000}",
-            initialDelayString = "${alerta.atraso-inicial-ms:30000}"
+            fixedDelayString = "${alerta.intervalo-ms:60000}",
+            initialDelayString = "${alerta.atraso-inicial-ms:15000}"
     )
     public void verificarAgendado() {
         try {
@@ -129,42 +134,122 @@ public class AlertaMonitorService {
 
     private int processarLocal(String cidade, String uf, String nomeEstado,
                                List<User> usuarios, Map<Long, List<Subscription>> cacheAssinaturas) {
+        List<Alert> alertasElegiveisLocal = new ArrayList<>();
+        Set<Long> idsJaAdicionados = new HashSet<>();
+
         JsonNode resposta = firecrawlService.buscarFontes(nomeEstado, cidade);
         if (resposta == null) {
             log.debug("Firecrawl retornou null para {}/{}", cidade, uf);
-            return 0;
-        }
+        } else {
+            Set<String> urlsVistas = new HashSet<>();
 
-        int enviados = 0;
-        Set<String> urlsVistas = new HashSet<>();
-
-        for (String tipo : TIPOS) {
-            JsonNode itens = resposta.path("data").path(tipo);
-            if (!itens.isArray() && !itens.isObject()) {
-                continue;
-            }
-            for (JsonNode item : itens) {
-                String url = item.path("url").asText("").trim();
-                String titulo = item.path("title").asText("").trim();
-                String descricao = item.path("description").asText("").trim();
-
-                if (url.isEmpty() || !urlsVistas.add(url) || !classificador.pareceAviso(titulo, descricao)) {
+            for (String tipo : TIPOS) {
+                JsonNode itens = resposta.path("data").path(tipo);
+                if (!itens.isArray() && !itens.isObject()) {
                     continue;
                 }
+                for (JsonNode item : itens) {
+                    String url = item.path("url").asText("").trim();
+                    String titulo = item.path("title").asText("").trim();
+                    String descricao = item.path("description").asText("").trim();
 
-                Alert alerta = obterOuCriarAlerta(url, titulo, descricao, cidade, uf);
+                    if (url.isEmpty() || !urlsVistas.add(url) || !classificador.pareceAviso(titulo, descricao)) {
+                        continue;
+                    }
 
-                if (alerta.getRiskLevel() == null || alerta.getRiskLevel().ordinal() < riscoMinimo.ordinal()) {
-                    continue;
-                }
+                    Alert alerta = obterOuCriarAlerta(url, titulo, descricao, cidade, uf);
 
-                for (User usuario : usuarios) {
-                    if (notificar(usuario, alerta, cacheAssinaturas)) {
-                        enviados++;
+                    if (alerta.getRiskLevel() == null || alerta.getRiskLevel().ordinal() < riscoMinimo.ordinal()) {
+                        continue;
+                    }
+
+                    if (alerta.getId() == null || idsJaAdicionados.add(alerta.getId())) {
+                        alertasElegiveisLocal.add(alerta);
                     }
                 }
             }
         }
+
+        List<Alert> alertasDoBanco = alertRepository.findByCityIgnoreCaseAndLocationUfIgnoreCase(cidade, uf);
+        for (Alert alertaSalvo : alertasDoBanco) {
+            if (alertaSalvo.getId() != null
+                    && idsJaAdicionados.add(alertaSalvo.getId())
+                    && alertaSalvo.getRiskLevel() != null
+                    && alertaSalvo.getRiskLevel().ordinal() >= riscoMinimo.ordinal()) {
+                alertasElegiveisLocal.add(alertaSalvo);
+            }
+        }
+
+        if (alertasElegiveisLocal.isEmpty()) {
+            return 0;
+        }
+
+        int enviados = 0;
+        LocalDateTime agora = LocalDateTime.now();
+
+        for (User usuario : usuarios) {
+            List<Alert> pendentesParaUsuario = new ArrayList<>();
+            List<EmailNotification> notificacoesPendentes = new ArrayList<>();
+
+            for (Alert alerta : alertasElegiveisLocal) {
+                if (!assinaturaPermite(usuario, alerta, cacheAssinaturas)) {
+                    continue;
+                }
+
+                EmailNotification notificacao = notificationRepository
+                        .findByUserIdAndAlertId(usuario.getId(), alerta.getId())
+                        .orElse(null);
+
+                if (notificacao != null) {
+                    boolean falhou = notificacao.getStatus() == NotificationStatus.FAILED;
+                    LocalDateTime referenciaTempo = notificacao.getSentAt() != null
+                            ? notificacao.getSentAt()
+                            : alerta.getCreatedAt();
+                    boolean dentroJanela = referenciaTempo != null
+                            && Duration.between(referenciaTempo, agora).toHours() < HORAS_PARA_REENVIAR_FALHAS;
+
+                    if (!falhou || !dentroJanela) {
+                        continue;
+                    }
+                } else {
+                    notificacao = new EmailNotification();
+                    notificacao.setUser(usuario);
+                    notificacao.setAlert(alerta);
+                }
+
+                pendentesParaUsuario.add(alerta);
+                notificacoesPendentes.add(notificacao);
+            }
+
+            if (pendentesParaUsuario.isEmpty()) {
+                continue;
+            }
+
+            EmailAlertaConsolidado conteudo = emailFormatter.montarEmailPorRegiao(
+                    usuario, cidade, uf, pendentesParaUsuario);
+
+            NotificationStatus statusFinal;
+            try {
+                emailService.enviarEmailConsolidado(
+                        usuario.getEmail(),
+                        conteudo.assunto(),
+                        conteudo.corpoTexto(),
+                        conteudo.corpoHtml()
+                );
+                statusFinal = NotificationStatus.SENT;
+                enviados++;
+            } catch (Exception e) {
+                log.error("Falha ao enviar email consolidado para {}: {}", usuario.getEmail(), e.getMessage());
+                statusFinal = NotificationStatus.FAILED;
+            }
+
+            for (EmailNotification notificacao : notificacoesPendentes) {
+                notificacao.setStatus(statusFinal);
+                notificacao.setSentAt(agora);
+                notificationRepository.save(notificacao);
+            }
+        }
+
         return enviados;
     }
 
@@ -193,46 +278,6 @@ public class AlertaMonitorService {
         alerta.setSourceUrl(url);
         alerta.setPublishedAt(LocalDateTime.now());
         return alerta;
-    }
-
-    private boolean notificar(User usuario, Alert alerta, Map<Long, List<Subscription>> cacheAssinaturas) {
-        if (!assinaturaPermite(usuario, alerta, cacheAssinaturas)) {
-            return false;
-        }
-
-        LocalDateTime agora = LocalDateTime.now();
-        EmailNotification notificacao = notificationRepository
-                .findByUserIdAndAlertId(usuario.getId(), alerta.getId())
-                .orElse(null);
-
-        if (notificacao != null) {
-            boolean falhou = notificacao.getStatus() == NotificationStatus.FAILED;
-            LocalDateTime referenciaTempo = notificacao.getSentAt() != null
-                    ? notificacao.getSentAt()
-                    : alerta.getCreatedAt();
-            boolean dentroJanela = referenciaTempo != null
-                    && Duration.between(referenciaTempo, agora).toHours() < HORAS_PARA_REENVIAR_FALHAS;
-
-            if (!falhou || !dentroJanela) {
-                return false;
-            }
-        } else {
-            notificacao = new EmailNotification();
-            notificacao.setUser(usuario);
-            notificacao.setAlert(alerta);
-        }
-
-        try {
-            emailService.enviarEmail(usuario.getEmail(), montarAssunto(alerta), montarCorpo(usuario, alerta));
-            notificacao.setStatus(NotificationStatus.SENT);
-        } catch (Exception e) {
-            log.error("Falha ao enviar email para {}: {}", usuario.getEmail(), e.getMessage());
-            notificacao.setStatus(NotificationStatus.FAILED);
-        }
-
-        notificacao.setSentAt(agora);
-        notificationRepository.save(notificacao);
-        return notificacao.getStatus() == NotificationStatus.SENT;
     }
 
     /**
@@ -271,24 +316,6 @@ public class AlertaMonitorService {
             return false;
         }
         return true;
-    }
-
-    private String montarAssunto(Alert alerta) {
-        return truncar("[ALERTA " + alerta.getRiskLevel() + "] " + alerta.getTitle(), 150);
-    }
-
-    private String montarCorpo(User usuario, Alert alerta) {
-        return "Olá, " + usuario.getName() + "!\n\n"
-                + "Um novo aviso de fonte oficial foi encontrado para "
-                + alerta.getCity() + "/" + alerta.getLocationUf() + ":\n\n"
-                + alerta.getTitle() + "\n"
-                + "Categoria: " + alerta.getCategory() + " | Nível de risco: " + alerta.getRiskLevel() + "\n\n"
-                + alerta.getDescription() + "\n\n"
-                + "Fonte: " + alerta.getSourceName() + "\n"
-                + "Link: " + alerta.getSourceUrl() + "\n\n"
-                + "Confira sempre a fonte oficial para mais detalhes.\n"
-                + "Você recebeu este email por estar cadastrado(a) no TDMXP para "
-                + alerta.getCity() + "/" + alerta.getLocationUf() + ".";
     }
 
     private String gerarExternalId(String url, String cidade, String uf) {

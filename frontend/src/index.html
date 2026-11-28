@@ -3,25 +3,152 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TDMXP | Monitoramento de alertas</title>
-  <link rel="stylesheet" href="/style.css">
+  <title>TDMXP | Bem-vindo</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<div class="page-wrapper">
   <main class="container">
-    <header>
-      <p class="eyebrow">TDMXP</p>
-      <h1>Monitoramento de alertas</h1>
-      <p class="subtitle">Base inicial da interface web.</p>
-    </header>
+    <!-- Tela Principal / Boas-vindas -->
+    <section class="hero panel" aria-label="Boas-vindas">
+      <p class="eyebrow">TDMXP • TRAZENDOXP_MENTALRS</p>
+      <h1>Bem-vindo ao TDMXP</h1>
+      <p class="hero-lead">
+        O sistema monitora fontes oficiais de risco e alerta climático para você acompanhar as
+        regiões que escolher e receber avisos consolidados direto no seu e-mail.
+      </p>
+      <p class="subtitle">
+        <span>Inteligência que conecta.</span>
+        <span class="subtitle-accent">Tecnologia que protege.</span>
+      </p>
 
-    <section class="panel">
-      <h2>Status da API</h2>
-      <p id="api-status">Verificando conexão...</p>
-      <button id="check-api" type="button">Verificar novamente</button>
+      <div class="hero-actions">
+        <button id="start-register-btn" type="button" class="btn btn-primary btn-lg">
+          Iniciar cadastro
+        </button>
+        <button id="toggle-api-config" type="button" class="btn btn-ghost">
+          Configurar API
+        </button>
+      </div>
     </section>
 
-    <footer>Frontend HTML, CSS e JavaScript servido pelo Nginx.</footer>
+    <section id="api-config-panel" class="panel config-panel hidden" aria-label="Configuração da API">
+      <h2>URL base da API</h2>
+      <p class="hint">
+        Em ambiente local com Nginx, deixe em branco para usar caminho relativo (<code>/api</code>) ou informe o endereço completo (ex.: <code>http://localhost:8080</code> ou URL HTTPS).
+      </p>
+      <div class="config-row">
+        <input
+                id="api-url-input"
+                type="url"
+                placeholder="Ex.: http://localhost:8080 ou https://..."
+                aria-label="URL base da API"
+        >
+        <button id="save-api-url" type="button" class="btn btn-primary">Salvar</button>
+      </div>
+    </section>
+
+    <!-- Fluxo de Cadastro (aparece ao clicar em Iniciar cadastro) -->
+    <section id="register-section" class="panel register-panel hidden" aria-label="Cadastro de usuário">
+      <div class="panel-header">
+        <div>
+          <h2>Seu cadastro de alertas</h2>
+          <p class="hint">
+            Informe seus dados e cadastre uma ou mais regiões para receber os avisos no seu e-mail.
+          </p>
+        </div>
+        <div class="header-actions">
+          <span id="mode-badge" class="badge badge-neutral">Verificando</span>
+          <button id="cancel-register-btn" type="button" class="btn btn-ghost btn-sm">
+            Voltar ao início
+          </button>
+        </div>
+      </div>
+
+      <form id="register-form" class="register-form">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="reg-name">Nome completo</label>
+            <input id="reg-name" type="text" required placeholder="Ex.: Angelo Matias">
+          </div>
+
+          <div class="field">
+            <label for="reg-email">E-mail para avisos</label>
+            <input id="reg-email" type="email" required placeholder="Ex.: seuemail@exemplo.com">
+          </div>
+
+          <div class="field">
+            <label for="reg-password">Senha</label>
+            <input id="reg-password" type="password" required minlength="4" placeholder="Crie uma senha">
+          </div>
+        </div>
+
+        <div class="regions-header">
+          <h3>Regiões monitoradas</h3>
+          <button id="add-region-btn" type="button" class="btn btn-secondary btn-sm">
+            + Adicionar outra região
+          </button>
+        </div>
+
+        <div id="regions-list" class="regions-list">
+          <div class="region-item">
+            <div class="region-grid">
+              <div class="field">
+                <label>Cidade</label>
+                <input type="text" class="reg-city" required placeholder="Ex.: Goiana">
+              </div>
+              <div class="field">
+                <label>UF</label>
+                <input type="text" class="reg-uf" maxlength="2" required placeholder="PE">
+              </div>
+              <div class="field">
+                <label>CEP (opcional)</label>
+                <input type="text" class="reg-cep" maxlength="9" placeholder="55900-000">
+              </div>
+              <div class="field">
+                <label>Categoria (opcional)</label>
+                <select class="reg-category">
+                  <option value="">Todas as categorias</option>
+                  <option value="TEMPESTADE">Tempestade</option>
+                  <option value="INUNDACAO">Inundação</option>
+                  <option value="DESLIZAMENTO">Deslizamento</option>
+                  <option value="QUEDA_DE_ENERGIA">Queda de energia</option>
+                  <option value="AGUA">Água</option>
+                  <option value="OUTRO">Outro</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p id="register-error" class="error-text hidden"></p>
+
+        <div class="form-actions">
+          <button id="submit-register" type="submit" class="btn btn-primary">
+            Concluir cadastro
+          </button>
+        </div>
+      </form>
+
+      <!-- Confirmação Final -->
+      <div id="register-success" class="success-box hidden" role="status" aria-live="polite">
+        <div class="success-badge">CADASTRO CONCLUÍDO</div>
+        <h3>Cadastro concluído — agora todos os avisos serão sinalizados pelo e-mail</h3>
+        <p id="success-summary" class="success-text"></p>
+        <ul id="success-regions" class="success-list"></ul>
+        <div class="form-actions">
+          <button id="new-register-btn" type="button" class="btn btn-secondary">
+            Fazer novo cadastro
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      TDMXP — Inteligência que conecta. Tecnologia que protege.
+    </footer>
   </main>
-  <script src="/js/app.js"></script>
+</div>
+<script src="./js/app.js"></script>
 </body>
 </html>

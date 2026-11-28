@@ -10,7 +10,7 @@ import java.util.Optional;
 
 public interface AlertRepository extends JpaRepository<Alert, Long> {
     Optional<Alert> findByExternalId(String externalId);
-    List<Alert> findByCityIgnoreCaseAndLocationUfIgnoreCase(String city, String uf);
+    List<Alert> findByCityIgnoreCaseAndLocationUfIgnoreCase(String city, String locationUf);
     List<Alert> findByCategory(AlertCategory category);
     List<Alert> findByRiskLevel(RiskLevel riskLevel);
 }

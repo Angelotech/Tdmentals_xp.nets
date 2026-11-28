@@ -62,4 +62,24 @@ public class EmailService {
         String comLinks = escapado.replaceAll("(https?://[^\\s<]+)", "<a href=\"$1\">$1</a>");
         return comLinks.replace("\r\n", "\n").replace("\n", "<br>");
     }
+
+    public void enviarEmailConsolidado(String destinatario, String assunto, String textoSimples, String html) {
+        if (remetente == null || remetente.isBlank()) {
+            throw new IllegalStateException("Variável MAIL_FROM não está configurada no ambiente.");
+        }
+
+        try {
+            MimeMessage mimeMessage = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
+
+            helper.setFrom(remetente, "TDMXP Alertas");
+            helper.setTo(destinatario.trim());
+            helper.setSubject(assunto);
+            helper.setText(textoSimples, html);
+
+            mailSender.send(mimeMessage);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new RuntimeException("Erro ao montar ou enviar e-mail consolidado", e);
+        }
+    }
 }
