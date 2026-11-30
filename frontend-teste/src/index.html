@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TDMXP | Simulador de Envio em Tempo Real</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="page-wrapper">
+  <main class="container">
+    <section class="hero panel" aria-label="Simulador de Aviso">
+      <h1>Central de Disparo em Tempo Real</h1>
+      <p class="hero-lead">
+        Simule a emissão de um alerta oficial e envie imediatamente a notificação consolidada para o e-mail cadastrado.
+      </p>
+      <p class="subtitle">
+        <span>Inteligência que conecta.</span>
+        <span class="subtitle-accent">Tecnologia que protege.</span>
+      </p>
+    </section>
+
+    <section class="panel" aria-label="Formulário de disparo">
+      <h2>Novo aviso de teste</h2>
+      <p class="hint">Preencha os dados do alerta abaixo e clique em disparar.</p>
+
+      <form id="realtime-alert-form" class="register-form">
+        <div class="filters-grid">
+          <div class="field">
+            <label for="test-email">E-mail de destino</label>
+            <input id="test-email" type="email" required placeholder="Ex.: angelorodriguesvagas@gmail.com">
+          </div>
+          <div class="field">
+            <label for="test-name">Nome do destinatário</label>
+            <input id="test-name" type="text" required value="Angelo Rodrigues">
+          </div>
+          <div class="field">
+            <label for="test-city">Cidade</label>
+            <input id="test-city" type="text" required value="João Pessoa">
+          </div>
+        </div>
+
+        <div class="filters-grid">
+          <div class="field">
+            <label for="test-uf">UF</label>
+            <input id="test-uf" type="text" maxlength="2" required value="PB">
+          </div>
+          <div class="field">
+            <label for="test-category">Categoria</label>
+            <select id="test-category">
+              <option value="TEMPESTADE">Tempestade</option>
+              <option value="INUNDACAO">Inundação</option>
+              <option value="DESLIZAMENTO">Deslizamento</option>
+              <option value="QUEDA_DE_ENERGIA">Queda de energia</option>
+              <option value="AGUA">Água</option>
+              <option value="OUTRO">Outro</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="test-risk">Nível de risco</label>
+            <select id="test-risk">
+              <option value="BAIXO">Baixo</option>
+              <option value="MEDIO">Médio</option>
+              <option value="ALTO" selected>Alto</option>
+              <option value="CRITICO">Crítico</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filters-grid" style="grid-template-columns: 1fr;">
+          <div class="field">
+            <label for="test-title">Título do aviso</label>
+            <input id="test-title" type="text" required value="Aviso de Chuva Intensa e Ventos Fortes">
+          </div>
+          <div class="field">
+            <label for="test-desc">Descrição detalhada</label>
+            <input id="test-desc" type="text" required value="Acumulados elevados de chuva nas próximas horas. Evite áreas sujeitas a alagamentos.">
+          </div>
+        </div>
+
+        <p id="test-error" class="error-text hidden"></p>
+
+        <div id="test-success" class="success-box hidden" role="status" aria-live="polite">
+          <div class="success-badge">E-MAIL DISPARADO</div>
+          <h3 id="test-success-title">Aviso enviado em tempo real!</h3>
+          <p id="test-success-text" class="success-text"></p>
+        </div>
+
+        <div class="form-actions">
+          <button id="send-test-btn" type="submit" class="btn btn-primary btn-lg">
+            Enviar aviso agora
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <footer class="footer">
+      TDMXP — Inteligência que conecta. Tecnologia que protege.
+    </footer>
+  </main>
+</div>
+
+<script>
+  const form = document.querySelector("#realtime-alert-form");
+  const errorBox = document.querySelector("#test-error");
+  const successBox = document.querySelector("#test-success");
+  const successText = document.querySelector("#test-success-text");
+  const sendBtn = document.querySelector("#send-test-btn");
+  const ufInput = document.querySelector("#test-uf");
+
+  ufInput.addEventListener("input", (e) => {
+    e.target.value = e.target.value.toUpperCase();
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorBox.classList.add("hidden");
+    successBox.classList.add("hidden");
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Enviando e-mail...";
+
+    const payload = {
+      emailDestino: document.querySelector("#test-email").value.trim(),
+      nomeDestino: document.querySelector("#test-name").value.trim(),
+      cidade: document.querySelector("#test-city").value.trim(),
+      uf: ufInput.value.trim().toUpperCase(),
+      categoria: document.querySelector("#test-category").value,
+      nivelRisco: document.querySelector("#test-risk").value,
+      titulo: document.querySelector("#test-title").value.trim(),
+      descricao: document.querySelector("#test-desc").value.trim(),
+      fonteUrl: "https://portal.inmet.gov.br",
+      salvarNoBanco: false
+    };
+
+    try {
+      const res = await fetch("/api/alerts/test-send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `Erro HTTP ${res.status}`);
+
+      successText.textContent =
+              `O alerta "${data.titulo}" para ${data.regiao} foi enviado com sucesso para ${data.destinatario}. Confira a caixa de entrada!`;
+      successBox.classList.remove("hidden");
+    } catch (err) {
+      errorBox.textContent = `Falha ao disparar o e-mail: ${err.message}`;
+      errorBox.classList.remove("hidden");
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Enviar aviso agora";
+    }
+  });
+</script>
+</body>
+</html>

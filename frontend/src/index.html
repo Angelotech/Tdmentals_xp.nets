@@ -9,9 +9,7 @@
 <body>
 <div class="page-wrapper">
   <main class="container">
-    <!-- Tela Principal / Boas-vindas -->
     <section class="hero panel" aria-label="Boas-vindas">
-      <p class="eyebrow">TDMXP • TRAZENDOXP_MENTALRS</p>
       <h1>Bem-vindo ao TDMXP</h1>
       <p class="hero-lead">
         O sistema monitora fontes oficiais de risco e alerta climático para você acompanhar as
@@ -26,29 +24,9 @@
         <button id="start-register-btn" type="button" class="btn btn-primary btn-lg">
           Iniciar cadastro
         </button>
-        <button id="toggle-api-config" type="button" class="btn btn-ghost">
-          Configurar API
-        </button>
       </div>
     </section>
 
-    <section id="api-config-panel" class="panel config-panel hidden" aria-label="Configuração da API">
-      <h2>URL base da API</h2>
-      <p class="hint">
-        Em ambiente local com Nginx, deixe em branco para usar caminho relativo (<code>/api</code>) ou informe o endereço completo (ex.: <code>http://localhost:8080</code> ou URL HTTPS).
-      </p>
-      <div class="config-row">
-        <input
-                id="api-url-input"
-                type="url"
-                placeholder="Ex.: http://localhost:8080 ou https://..."
-                aria-label="URL base da API"
-        >
-        <button id="save-api-url" type="button" class="btn btn-primary">Salvar</button>
-      </div>
-    </section>
-
-    <!-- Fluxo de Cadastro (aparece ao clicar em Iniciar cadastro) -->
     <section id="register-section" class="panel register-panel hidden" aria-label="Cadastro de usuário">
       <div class="panel-header">
         <div>
@@ -58,7 +36,6 @@
           </p>
         </div>
         <div class="header-actions">
-          <span id="mode-badge" class="badge badge-neutral">Verificando</span>
           <button id="cancel-register-btn" type="button" class="btn btn-ghost btn-sm">
             Voltar ao início
           </button>
@@ -130,7 +107,52 @@
         </div>
       </form>
 
-      <!-- Confirmação Final -->
+      <div id="update-region-box" class="update-box hidden">
+        <div class="update-badge">E-MAIL JÁ CADASTRADO</div>
+        <h3>Adicionar nova região ao seu e-mail</h3>
+        <p id="update-email-info" class="hint"></p>
+
+        <form id="update-region-form" class="register-form">
+          <div class="region-item">
+            <div class="region-grid">
+              <div class="field">
+                <label for="upd-city">Nova cidade</label>
+                <input id="upd-city" type="text" required placeholder="Ex.: João Pessoa">
+              </div>
+              <div class="field">
+                <label for="upd-uf">UF</label>
+                <input id="upd-uf" type="text" maxlength="2" required placeholder="PB">
+              </div>
+              <div class="field">
+                <label for="upd-cep">CEP (opcional)</label>
+                <input id="upd-cep" type="text" maxlength="9" placeholder="58000-000">
+              </div>
+              <div class="field">
+                <label for="upd-category">Categoria (opcional)</label>
+                <select id="upd-category">
+                  <option value="">Todas as categorias</option>
+                  <option value="TEMPESTADE">Tempestade</option>
+                  <option value="INUNDACAO">Inundação</option>
+                  <option value="DESLIZAMENTO">Deslizamento</option>
+                  <option value="QUEDA_DE_ENERGIA">Queda de energia</option>
+                  <option value="AGUA">Água</option>
+                  <option value="OUTRO">Outro</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <p id="update-error" class="error-text hidden"></p>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Salvar nova região</button>
+            <button id="back-to-register-btn" type="button" class="btn btn-ghost">
+              Usar outro e-mail
+            </button>
+          </div>
+        </form>
+      </div>
+
       <div id="register-success" class="success-box hidden" role="status" aria-live="polite">
         <div class="success-badge">CADASTRO CONCLUÍDO</div>
         <h3>Cadastro concluído — agora todos os avisos serão sinalizados pelo e-mail</h3>

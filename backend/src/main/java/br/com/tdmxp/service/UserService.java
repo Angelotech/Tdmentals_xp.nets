@@ -63,4 +63,11 @@ public class UserService {
         return new UserResponse(user.getId(), user.getName(), user.getEmail(),
                 user.getCity(), user.getState(), user.getData_da_criacao());
     }
+
+    @Transactional(readOnly = true)
+    public UserResponse findByEmail(String email) {
+        User user = repository.findByEmailIgnoreCase(email.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuário não encontrado para o e-mail: " + email));
+        return toResponse(user);
+    }
 }

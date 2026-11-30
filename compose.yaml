@@ -60,6 +60,19 @@ services:
     networks:
       - tdmxp-network
 
+  frontend-teste:
+    build:
+      context: ./frontend-teste
+      dockerfile: Dockerfile
+    container_name: tdmxp-frontend-teste
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend
+    networks:
+      - tdmxp-network
+
 volumes:
   postgres_data:
 
